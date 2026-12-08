@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<style>
+  :root {
+    --teal: #00796b; --teal-dark: #005b50; --teal-soft: #e0f2f1; --bg: #f3f6f6; --card: #fff;
+    --text: #1b2928; --muted: #5d6e6c; --line: #dde4e3; --mark: #fff3b0;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+         background: var(--bg); color: var(--text); display: flex; flex-direction: column; }
+  button { font: inherit; cursor: pointer; }
+  a { color: var(--teal); }
+  mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1px; }
+
+  header { display: flex; align-items: center; gap: 16px; padding: 10px 20px; background: var(--teal); color: #fff; flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 18px; white-space: nowrap; }
+  .brand svg { width: 28px; height: 28px; }
+  .search { flex: 1; min-width: 260px; max-width: 680px; position: relative; }
+  .search svg { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; opacity: .55; }
+  #q { width: 100%; padding: 10px 40px 10px 40px; border: 0; border-radius: 24px; font-size: 15px; outline: none; color: var(--text); }
+  #q:focus { box-shadow: 0 0 0 3px rgba(255,255,255,.45); }
+  #clear { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); border: 0; background: none; font-size: 18px; color: var(--muted); display: none; }
+  .head-right { display: flex; align-items: center; gap: 10px; margin-left: auto; font-size: 13px; }
+  .head-right a, .head-right button { color: #fff; background: rgba(255,255,255,.14); border: 0; padding: 7px 12px; border-radius: 16px; text-decoration: none; white-space: nowrap; }
+  .head-right a:hover, .head-right button:hover { background: rgba(255,255,255,.26); }
+  #status { opacity: .85; white-space: nowrap; }
+
+  main { flex: 1; display: flex; min-height: 0; }
+  aside { width: 360px; flex-shrink: 0; background: var(--card); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  .list-tools { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+  .list-tools select { font: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; background: #fff; }
+  #list { overflow-y: auto; flex: 1; }
+  .item { padding: 12px 16px; border-bottom: 1px solid var(--line); cursor: pointer; border-left: 4px solid transparent; }
+  .item:hover { background: #f2f8f7; }
+  .item.sel { background: var(--teal-soft); border-left-color: var(--teal); }
+  .item .name { font-weight: 600; font-size: 15px; }
+  .item .meta { color: var(--muted); font-size: 13px; }
+  .item .dx { font-size: 13px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item .foot { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .item .count { color: var(--teal); font-weight: 600; }
+  .none { padding: 40px 24px; text-align: center; color: var(--muted); }
+
+  #detail { flex: 1; overflow-y: auto; padding: 24px 32px 48px; }
+  .placeholder { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--muted); text-align: center; }
+  .placeholder svg { width: 80px; height: 80px; opacity: .35; margin-bottom: 12px; }
+  .p-head { display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+  .p-head h1 { margin: 0; font-size: 26px; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .chip { background: var(--teal-soft); color: var(--teal-dark); padding: 3px 10px; border-radius: 12px; font-size: 13px; font-weight: 600; }
+  .p-actions { margin-left: auto; display: flex; gap: 8px; }
+  .btn { border: 1px solid var(--line); background: #fff; padding: 7px 14px; border-radius: 8px; color: var(--text); text-decoration: none; font-size: 13px; }
+  .btn:hover { border-color: var(--teal); color: var(--teal); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px; margin-top: 18px; }
+  .info { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px 28px; }
+  .info .lbl { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .info .val { white-space: pre-wrap; word-break: break-word; }
+  .info .wide { grid-column: 1 / -1; }
+  .small { font-size: 12px; color: var(--muted); }
+
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 24px 0 6px; }
+  .tab { border: 1px solid var(--line); background: #fff; padding: 6px 14px; border-radius: 18px; font-size: 13px; }
+  .tab.on { background: var(--teal); color: #fff; border-color: var(--teal); }
+  .day { margin: 20px 0 8px; font-weight: 600; color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
+  .tile { position: relative; aspect-ratio: 1; background: #e2e8e7; border-radius: 10px; overflow: hidden; cursor: zoom-in; border: 0; padding: 0; }
+  .tile img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .2s; }
+  .tile:hover img { transform: scale(1.04); }
+  .tile .badge { position: absolute; left: 0; bottom: 0; right: 0; background: linear-gradient(transparent, rgba(0,0,0,.72)); color: #fff;
+                 padding: 18px 8px 6px; font-size: 12px; text-align: left; }
+  .tile .badge b { background: var(--teal); padding: 1px 6px; border-radius: 4px; margin-right: 4px; }
+  .spinner { width: 26px; height: 26px; border: 3px solid rgba(0,0,0,.12); border-top-color: var(--teal); border-radius: 50%; animation: spin .8s linear infinite; }
+  .tile .spinner { position: absolute; left: 50%; top: 50%; margin: -13px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  #lb { position: fixed; inset: 0; background: rgba(8,12,12,.97); display: none; flex-direction: column; z-index: 10; color: #fff; }
+  #lb.open { display: flex; }
+  .lb-top { display: flex; align-items: center; gap: 12px; padding: 12px 18px; }
+  .lb-top .title { font-weight: 600; }
+  .lb-top .sub { color: #b9c6c4; font-size: 13px; }
+  .lb-top .grow { flex: 1; }
+  .lb-top a, .lb-top button { color: #fff; background: rgba(255,255,255,.12); border: 0; padding: 7px 12px; border-radius: 8px; text-decoration: none; font-size: 13px; }
+  .lb-stage { flex: 1; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+  #lbImg { max-width: 100%; max-height: 100%; user-select: none; -webkit-user-drag: none; cursor: zoom-in; transform-origin: center center; }
+  #lbImg.zoomed { cursor: grab; }
+  .lb-stage .spinner { position: absolute; border-color: rgba(255,255,255,.2); border-top-color: #fff; }
+  .nav { position: absolute; top: 50%; transform: translateY(-50%); width: 48px; height: 64px; border: 0; border-radius: 10px;
+         background: rgba(255,255,255,.12); color: #fff; font-size: 28px; }
+  .nav:hover { background: rgba(255,255,255,.25); }
+  .nav.prev { left: 14px; } .nav.next { right: 14px; }
+  .lb-bottom { padding: 10px 18px 16px; text-align: center; color: #d5dfdd; min-height: 44px; }
+  .hint { color: #8a9a98; font-size: 12px; }
+
+  @media (max-width: 820px) {
+    main { flex-direction: column; }
+    aside { width: auto; max-height: 40vh; border-right: 0; border-bottom: 1px solid var(--line); }
+    #detail { padding: 16px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 108 108"><path fill="#fff" d="M54,30 C36,30 22,42 14,54 C22,66 36,78 54,78 C72,78 86,66 94,54 C86,42 72,30 54,30 Z"/><circle cx="54" cy="54" r="14" fill="#00796b"/><circle cx="54" cy="54" r="6" fill="#003d33"/></svg>
+    EyeRecords
+  </div>
+  <div class="search">
+    <svg viewBox="0 0 24 24"><path fill="#1b2928" d="M15.5 14h-.8l-.3-.3A6.5 6.5 0 1 0 14 15.5l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z"/></svg>
+    <input id="q" type="text" placeholder="Search name, HRN, diagnosis, notes…  (press / to search)" autocomplete="off" autofocus>
+    <button id="clear" title="Clear">×</button>
+  </div>
+  <div class="head-right">
+    <span id="status">Loading…</span>
+    <button id="refresh" title="Load the latest records from Drive">⟳ Refresh</button>
+    <a id="sheetLink" target="_blank" href="#" title="Open the records spreadsheet">Spreadsheet</a>
+    <a id="folderLink" target="_blank" href="#" title="Open the photos folder in Drive">Drive folder</a>
+  </div>
+</header>
+
+<main>
+  <aside>
+    <div class="list-tools">
+      <span id="count"></span>
+      <label>Sort
+        <select id="sort">
+          <option value="updated">Recently updated</option>
+          <option value="name">Name A–Z</option>
+          <option value="created">Newest added</option>
+          <option value="hrn">HRN</option>
+        </select>
+      </label>
+    </div>
+    <div id="list"></div>
+  </aside>
+  <section id="detail"></section>
+</main>
+
+<div id="lb">
+  <div class="lb-top">
+    <div><div class="title" id="lbTitle"></div><div class="sub" id="lbSub"></div></div>
+    <div class="grow"></div>
+    <span class="hint" id="lbCount"></span>
+    <a id="lbDrive" target="_blank" href="#">Open in Drive</a>
+    <a id="lbDownload" href="#" download>Download</a>
+    <button id="lbClose" title="Close (Esc)">✕ Close</button>
+  </div>
+  <div class="lb-stage" id="lbStage">
+    <div class="spinner" id="lbSpin"></div>
+    <img id="lbImg" alt="">
+    <button class="nav prev" id="lbPrev" title="Previous (←)">‹</button>
+    <button class="nav next" id="lbNext" title="Next (→)">›</button>
+  </div>
+  <div class="lb-bottom"><div id="lbCaption"></div><div class="hint">Click or scroll to zoom • drag to move • ← → to browse • Esc to close</div></div>
+</div>
+
+<script>
+  var CATS = ['Chart', 'Right eye (OD)', 'Left eye (OS)', 'Both eyes (OU)', 'Other'];
+  var SHORT = { 'Right eye (OD)': 'OD', 'Left eye (OS)': 'OS', 'Both eyes (OU)': 'OU' };
+  var state = { patients: [], photos: [], byPatient: {}, selected: null, cat: 'All', q: '', sort: 'updated', loadedAt: 0, visible: [] };
+  var thumbCache = {};
+  var fullCache = {}; var fullOrder = [];
+  var $ = function (id) { return document.getElementById(id); };
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function tokens() { return state.q.toLowerCase().split(/\s+/).filter(Boolean); }
+  function hl(text, toks) {
+    text = String(text == null ? '' : text);
+    if (!toks.length || !text) return esc(text);
+    var lower = text.toLowerCase(), marks = [];
+    toks.forEach(function (t) {
+      var i = lower.indexOf(t);
+      while (i >= 0) { for (var k = i; k < i + t.length; k++) marks[k] = true; i = lower.indexOf(t, i + t.length); }
+    });
+    var out = '', open = false;
+    for (var i = 0; i < text.length; i++) {
+      if (marks[i] && !open) { out += '<mark>'; open = true; }
+      if (!marks[i] && open) { out += '</mark>'; open = false; }
+      out += esc(text[i]);
+    }
+    return out + (open ? '</mark>' : '');
+  }
+  function fmtDate(ms) { return ms ? new Date(ms).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : ''; }
+  function fmtDay(ms) { return new Date(ms).toLocaleDateString(undefined, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' }); }
+  function fmtTime(ms) { return new Date(ms).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }); }
+  function ago(ms) {
+    var m = Math.round((Date.now() - ms) / 60000);
+    return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : Math.round(m / 60) + ' h ago';
+  }
+
+  // ------------------------------------------------------------ loading
+  function load() {
+    $('status').textContent = 'Loading…';
+    google.script.run
+      .withSuccessHandler(function (d) {
+        state.patients = d.patients; state.photos = d.photos; state.loadedAt = d.loadedAt;
+        $('sheetLink').href = d.sheetUrl; $('folderLink').href = d.folderUrl;
+        state.byPatient = {};
+        d.photos.forEach(function (ph) { (state.byPatient[ph.patientId] = state.byPatient[ph.patientId] || []).push(ph); });
+        Object.keys(state.byPatient).forEach(function (k) { state.byPatient[k].sort(function (a, b) { return b.takenAt - a.takenAt; }); });
+        if (state.selected && !state.patients.some(function (p) { return p.id === state.selected; })) state.selected = null;
+        updateStatus(); renderList(); renderDetail();
+      })
+      .withFailureHandler(function (e) { $('status').textContent = 'Could not load: ' + e.message; })
+      .getData();
+  }
+  function updateStatus() { if (state.loadedAt) $('status').textContent = 'Updated ' + ago(state.loadedAt); }
+  setInterval(updateStatus, 30000);
+  setInterval(function () { if (!document.hidden && !$('lb').classList.contains('open')) load(); }, 5 * 60000);
+
+  // ------------------------------------------------------------ list
+  function matches(p, toks) {
+    if (!toks.length) return true;
+    var hay = [p.name, p.hrn, p.diagnosis, p.notes, p.contact, p.address, p.age, p.sex, p.birthdate]
+      .concat((state.byPatient[p.id] || []).map(function (ph) { return ph.caption; })).join(' ').toLowerCase();
+    return toks.every(function (t) { return hay.indexOf(t) >= 0; });
+  }
+  function sorted(list) {
+    var s = state.sort;
+    return list.slice().sort(function (a, b) {
+      if (s === 'name') return a.name.localeCompare(b.name);
+      if (s === 'hrn') return a.hrn.localeCompare(b.hrn, undefined, { numeric: true });
+      if (s === 'created') return b.createdAt - a.createdAt;
+      return b.updatedAt - a.updatedAt;
+    });
+  }
+  function renderList() {
+    var toks = tokens();
+    state.visible = sorted(state.patients.filter(function (p) { return matches(p, toks); }));
+    $('count').textContent = state.visible.length === state.patients.length
+      ? state.patients.length + ' patient' + (state.patients.length === 1 ? '' : 's')
+      : state.visible.length + ' of ' + state.patients.length + ' patients';
+    if (!state.patients.length) { $('list').innerHTML = '<div class="none">No records yet.<br>Add patients in the phone app — they appear here after syncing.</div>'; return; }
+    if (!state.visible.length) { $('list').innerHTML = '<div class="none">No patients match “' + esc(state.q) + '”.</div>'; return; }
+    $('list').innerHTML = state.visible.map(function (p) {
+      var n = (state.byPatient[p.id] || []).length;
+      var meta = [p.hrn ? 'HRN ' + hl(p.hrn, toks) : '', p.age ? 'Age ' + esc(p.age) : '', esc(p.sex)].filter(Boolean).join(' · ');
+      return '<div class="item' + (p.id === state.selected ? ' sel' : '') + '" data-id="' + esc(p.id) + '">' +
+        '<div class="name">' + hl(p.name, toks) + '</div>' +
+        (meta ? '<div class="meta">' + meta + '</div>' : '') +
+        (p.diagnosis ? '<div class="dx">' + hl(p.diagnosis, toks) + '</div>' : '') +
+        '<div class="foot"><span class="count">' + n + ' photo' + (n === 1 ? '' : 's') + '</span><span>Updated ' + fmtDate(p.updatedAt) + '</span></div>' +
+        '</div>';
+    }).join('');
+  }
+  $('list').addEventListener('click', function (e) {
+    var it = e.target.closest('.item'); if (it) select(it.getAttribute('data-id'));
+  });
+  function select(id) {
+    if (state.selected !== id) state.cat = 'All';
+    state.selected = id;
+    Array.prototype.forEach.call(document.querySelectorAll('.item'), function (el) { el.classList.toggle('sel', el.getAttribute('data-id') === id); });
+    var el = document.querySelector('.item.sel'); if (el) el.scrollIntoView({ block: 'nearest' });
+    renderDetail();
+  }
+
+  // ------------------------------------------------------------ patient detail
+  function field(label, value, wide) {
+    if (!value) return '';
+    return '<div' + (wide ? ' class="wide"' : '') + '><div class="lbl">' + label + '</div><div class="val">' + hl(value, tokens()) + '</div></div>';
+  }
+  function currentPhotos() {
+    var all = state.byPatient[state.selected] || [];
+    return state.cat === 'All' ? all : all.filter(function (ph) { return ph.category === state.cat; });
+  }
+  function renderDetail() {
+    var p = state.patients.filter(function (x) { return x.id === state.selected; })[0];
+    if (!p) {
+      $('detail').innerHTML = '<div class="placeholder"><svg viewBox="0 0 108 108"><path fill="#00796b" d="M54,30 C36,30 22,42 14,54 C22,66 36,78 54,78 C72,78 86,66 94,54 C86,42 72,30 54,30 Z"/><circle cx="54" cy="54" r="14" fill="#fff"/></svg>' +
+        '<div style="font-size:16px">Select a patient to see their record and photos.</div></div>';
+      return;
+    }
+    var all = state.byPatient[p.id] || [];
+    var chips = [p.hrn && 'HRN ' + esc(p.hrn), p.age && 'Age ' + esc(p.age), esc(p.sex), p.birthdate && 'Born ' + esc(p.birthdate)].filter(Boolean)
+      .map(function (c) { return '<span class="chip">' + c + '</span>'; }).join('');
+    var tabs = ['All'].concat(CATS).map(function (c) {
+      var n = c === 'All' ? all.length : all.filter(function (ph) { return ph.category === c; }).length;
+      if (c !== 'All' && n === 0) return '';
+      return '<button class="tab' + (state.cat === c ? ' on' : '') + '" data-cat="' + esc(c) + '">' + esc(c) + ' (' + n + ')</button>';
+    }).join('');
+
+    var shown = currentPhotos(), groups = [], last = null;
+    shown.forEach(function (ph, i) {
+      var day = fmtDay(ph.takenAt);
+      if (day !== last) { groups.push({ day: day, items: [] }); last = day; }
+      groups[groups.length - 1].items.push({ ph: ph, i: i });
+    });
+    var photosHtml = shown.length ? groups.map(function (g) {
+      return '<div class="day">' + esc(g.day) + '</div><div class="grid">' + g.items.map(function (o) {
+        var ph = o.ph;
+        return '<button class="tile" data-i="' + o.i + '" title="' + esc(ph.category + (ph.caption ? ' — ' + ph.caption : '')) + '">' +
+          (thumbCache[ph.fileId] ? '<img src="' + thumbCache[ph.fileId] + '" alt="">' : '<div class="spinner"></div><img data-file="' + esc(ph.fileId) + '" alt="">') +
+          '<div class="badge"><b>' + esc(SHORT[ph.category] || ph.category) + '</b>' + esc(ph.caption || fmtTime(ph.takenAt)) + '</div></button>';
+      }).join('') + '</div>';
+    }).join('') : '<div class="none">No photos' + (state.cat === 'All' ? ' yet.' : ' in this category.') + '</div>';
+
+    $('detail').innerHTML =
+      '<div class="p-head"><div><h1>' + hl(p.name, tokens()) + '</h1><div class="chips">' + chips + '</div></div>' +
+      '<div class="p-actions">' + (p.folderId ? '<a class="btn" target="_blank" href="https://drive.google.com/drive/folders/' + esc(p.folderId) + '">Open photos in Drive</a>' : '') + '</div></div>' +
+      '<div class="card"><div class="info">' +
+        field('Diagnosis', p.diagnosis, true) + field('Contact', p.contact) + field('Address', p.address) + field('Notes / history', p.notes, true) +
+      '</div><div class="small" style="margin-top:12px">Added ' + fmtDate(p.createdAt) + ' · Last updated ' + fmtDate(p.updatedAt) + '</div></div>' +
+      '<div class="tabs">' + tabs + '</div>' + photosHtml;
+    $('detail').scrollTop = 0;
+    observeThumbs();
+  }
+  $('detail').addEventListener('click', function (e) {
+    var t = e.target.closest('.tab');
+    if (t) { state.cat = t.getAttribute('data-cat'); renderDetail(); return; }
+    var tile = e.target.closest('.tile');
+    if (tile) openLightbox(Number(tile.getAttribute('data-i')));
+  });
+
+  // ------------------------------------------------------------ thumbnails (loaded when scrolled into view)
+  var queue = [], running = 0, observer = null;
+  function observeThumbs() {
+    if (observer) observer.disconnect();
+    queue = [];
+    observer = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting) { observer.unobserve(en.target); queue.push(en.target); pump(); }
+      });
+    }, { root: $('detail'), rootMargin: '300px' });
+    Array.prototype.forEach.call(document.querySelectorAll('img[data-file]'), function (img) { observer.observe(img); });
+  }
+  function pump() {
+    while (running < 4 && queue.length) {
+      (function (img) {
+        var id = img.getAttribute('data-file');
+        if (thumbCache[id]) { showThumb(img, thumbCache[id]); return; }
+        running++;
+        google.script.run
+          .withSuccessHandler(function (url) { thumbCache[id] = url; showThumb(img, url); running--; pump(); })
+          .withFailureHandler(function () { var s = img.previousSibling; if (s) s.remove(); running--; pump(); })
+          .getThumb(id);
+      })(queue.shift());
+    }
+  }
+  function showThumb(img, url) {
+    img.src = url; img.removeAttribute('data-file');
+    var s = img.previousSibling; if (s && s.classList && s.classList.contains('spinner')) s.remove();
+  }
+
+  // ------------------------------------------------------------ full-screen photo viewer
+  var lb = { list: [], i: 0, scale: 1, x: 0, y: 0, drag: null };
+  function openLightbox(i) {
+    lb.list = currentPhotos(); lb.i = i;
+    $('lb').classList.add('open');
+    showLightbox();
+  }
+  function closeLightbox() { $('lb').classList.remove('open'); $('lbImg').src = ''; }
+  function setZoom(scale, x, y) {
+    lb.scale = Math.max(1, Math.min(8, scale));
+    if (lb.scale === 1) { x = 0; y = 0; }
+    lb.x = x; lb.y = y;
+    $('lbImg').style.transform = 'translate(' + lb.x + 'px,' + lb.y + 'px) scale(' + lb.scale + ')';
+    $('lbImg').classList.toggle('zoomed', lb.scale > 1);
+  }
+  function showLightbox() {
+    var ph = lb.list[lb.i]; if (!ph) return;
+    var p = state.patients.filter(function (x) { return x.id === ph.patientId; })[0] || {};
+    $('lbTitle').textContent = (p.name || '') + ' — ' + ph.category;
+    $('lbSub').textContent = fmtDay(ph.takenAt) + ', ' + fmtTime(ph.takenAt) + (p.hrn ? ' · HRN ' + p.hrn : '');
+    $('lbCaption').textContent = ph.caption || '';
+    $('lbCount').textContent = (lb.i + 1) + ' / ' + lb.list.length;
+    $('lbDrive').href = 'https://drive.google.com/file/d/' + ph.fileId + '/view';
+    $('lbPrev').style.visibility = lb.i > 0 ? 'visible' : 'hidden';
+    $('lbNext').style.visibility = lb.i < lb.list.length - 1 ? 'visible' : 'hidden';
+    setZoom(1, 0, 0);
+    var img = $('lbImg');
+    var name = ((p.name || 'photo') + ' ' + (SHORT[ph.category] || ph.category) + ' ' + new Date(ph.takenAt).toISOString().slice(0, 10)).replace(/[^\w\- ]+/g, '') + '.jpg';
+    $('lbDownload').setAttribute('download', name);
+    if (fullCache[ph.fileId]) {
+      img.src = fullCache[ph.fileId]; $('lbDownload').href = fullCache[ph.fileId]; $('lbSpin').style.display = 'none';
+    } else {
+      img.src = thumbCache[ph.fileId] || ''; $('lbDownload').removeAttribute('href'); $('lbSpin').style.display = 'block';
+      var wanted = ph.fileId;
+      google.script.run.withSuccessHandler(function (url) {
+        fullCache[wanted] = url; fullOrder.push(wanted);
+        if (fullOrder.length > 12) delete fullCache[fullOrder.shift()];
+        var cur = lb.list[lb.i];
+        if (cur && cur.fileId === wanted && $('lb').classList.contains('open')) {
+          img.src = url; $('lbDownload').href = url; $('lbSpin').style.display = 'none';
+        }
+      }).withFailureHandler(function (e) {
+        $('lbSpin').style.display = 'none'; $('lbCaption').textContent = 'Could not load photo: ' + e.message;
+      }).getPhoto(wanted);
+    }
+  }
+  function step(d) { var n = lb.i + d; if (n >= 0 && n < lb.list.length) { lb.i = n; showLightbox(); } }
+  $('lbPrev').onclick = function (e) { e.stopPropagation(); step(-1); };
+  $('lbNext').onclick = function (e) { e.stopPropagation(); step(1); };
+  $('lbClose').onclick = closeLightbox;
+  $('lbStage').addEventListener('click', function (e) { if (e.target === $('lbStage')) closeLightbox(); });
+  $('lbImg').addEventListener('click', function () { if (lb.moved) return; setZoom(lb.scale > 1 ? 1 : 2.5, 0, 0); });
+  $('lbStage').addEventListener('wheel', function (e) {
+    e.preventDefault();
+    setZoom(lb.scale * (e.deltaY < 0 ? 1.15 : 1 / 1.15), lb.x, lb.y);
+  }, { passive: false });
+  $('lbImg').addEventListener('mousedown', function (e) {
+    if (lb.scale <= 1) return;
+    e.preventDefault(); lb.moved = false;
+    lb.drag = { sx: e.clientX, sy: e.clientY, x: lb.x, y: lb.y };
+  });
+  window.addEventListener('mousemove', function (e) {
+    if (!lb.drag) return;
+    var dx = e.clientX - lb.drag.sx, dy = e.clientY - lb.drag.sy;
+    if (Math.abs(dx) + Math.abs(dy) > 3) lb.moved = true;
+    setZoom(lb.scale, lb.drag.x + dx, lb.drag.y + dy);
+  });
+  window.addEventListener('mouseup', function () { lb.drag = null; setTimeout(function () { lb.moved = false; }, 0); });
+
+  // ------------------------------------------------------------ search & keyboard
+  var searchTimer = null;
+  $('q').addEventListener('input', function () {
+    $('clear').style.display = this.value ? 'block' : 'none';
+    clearTimeout(searchTimer);
+    var v = this.value;
+    searchTimer = setTimeout(function () {
+      state.q = v.trim(); renderList();
+      if (state.visible.length === 1) select(state.visible[0].id); else renderDetail();
+    }, 120);
+  });
+  $('clear').onclick = function () { $('q').value = ''; $('q').dispatchEvent(new Event('input')); $('q').focus(); };
+  $('sort').onchange = function () { state.sort = this.value; renderList(); };
+  $('refresh').onclick = load;
+
+  document.addEventListener('keydown', function (e) {
+    if ($('lb').classList.contains('open')) {
+      if (e.key === 'Escape') closeLightbox();
+      else if (e.key === 'ArrowLeft') step(-1);
+      else if (e.key === 'ArrowRight') step(1);
+      return;
+    }
+    var inSearch = document.activeElement === $('q');
+    if (e.key === '/' && !inSearch) { e.preventDefault(); $('q').focus(); $('q').select(); return; }
+    if (e.key === 'Escape' && inSearch && $('q').value) { $('clear').click(); return; }
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && state.visible.length) {
+      e.preventDefault();
+      var idx = -1;
+      state.visible.forEach(function (p, i) { if (p.id === state.selected) idx = i; });
+      idx = e.key === 'ArrowDown' ? Math.min(state.visible.length - 1, idx + 1) : Math.max(0, idx - 1);
+      select(state.visible[idx].id);
+    }
+    if (e.key === 'Enter' && inSearch && state.visible.length) select(state.visible[0].id);
+  });
+
+  renderDetail();
+  load();
+</script>
+</body>
+</html>

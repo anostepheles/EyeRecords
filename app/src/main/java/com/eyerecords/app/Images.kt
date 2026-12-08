@@ -20,8 +20,8 @@ object ImageUtils {
     fun importImage(context: Context, uri: Uri, dest: File) {
         val cr = context.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-            ?: throw IOException("Cannot open image")
+        val input = cr.openInputStream(uri) ?: throw IOException("Cannot open image")
+        input.use { BitmapFactory.decodeStream(it, null, bounds) }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IOException("Not an image")
 
         var sample = 1

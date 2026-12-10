@@ -53,6 +53,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DisplayMode
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -70,6 +74,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -105,6 +110,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
 
@@ -134,23 +143,129 @@ internal fun BackButton(onBack: () -> Unit) {
     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
 }
 
+data class PhotoInfo(
+    val category: String,
+    val caption: String,
+    val takenAt: Long,
+    val useOwnDates: Boolean,
+    val takeAnother: Boolean,
+)
+
+/** Calendar picker. Gives back the chosen day as UTC midnight (use withPickedDay). */
+@Composable
+fun PickDateDialog(initial: Long, onDismiss: () -> Unit, onPicked: (Long) -> Unit) {
+    val state = rememberDatePickerState(initialSelectedDateMillis = utcMidnightOf(initial))
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = {
+                state.selectedDateMillis?.let(onPicked)
+                onDismiss()
+            }) { Text("OK") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    ) {
+        DatePicker(state = state)
+    }
+}
+
+/** "Consult date  Dec 8, 2026  [Change]" */
+@Composable
+fun DateRow(label: String, value: Long, enabled: Boolean = true, onChange: (Long) -> Unit) {
+    var show by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.labelMedium)
+            Text(
+                formatDate(value),
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = if (enabled) Color.Unspecified else MaterialTheme.colorScheme.outline,
+            )
+        }
+        OutlinedButton(onClick = { show = true }, enabled = enabled) { Text("Change") }
+    }
+    if (show) PickDateDialog(value, onDismiss = { show = false }) { picked -> onChange(withPickedDay(value, picked)) }
+}
+
+/** Birthdate stored as "YYYY-MM-DD". Opens in typing mode (e.g. 03/14/1962); the calendar icon switches to a calendar. */
+@Composable
+fun BirthdateRow(value: String, onChange: (String) -> Unit) {
+    var show by remember { mutableStateOf(false) }
+    val parsed = remember(value) {
+        try { LocalDate.parse(value.trim()) } catch (e: Exception) { null }
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Birthdate", style = MaterialTheme.typography.labelMedium)
+            Text(
+                when {
+                    parsed != null -> parsed.format(DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault()))
+                    value.isNotBlank() -> value
+                    else -> "Not set"
+                },
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = if (parsed == null && value.isBlank()) MaterialTheme.colorScheme.outline else Color.Unspecified,
+            )
+        }
+        if (value.isNotBlank()) TextButton(onClick = { onChange("") }) { Text("Clear") }
+        OutlinedButton(onClick = { show = true }) { Text(if (value.isBlank()) "Set" else "Change") }
+    }
+    if (show) {
+        val state = rememberDatePickerState(
+            initialSelectedDateMillis = parsed?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli(),
+            initialDisplayMode = DisplayMode.Input,
+        )
+        DatePickerDialog(
+            onDismissRequest = { show = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.selectedDateMillis?.let { ms ->
+                        onChange(Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate().toString())
+                    }
+                    show = false
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { show = false }) { Text("Cancel") } },
+        ) {
+            DatePicker(state = state, title = { Text("Birthdate", modifier = Modifier.padding(start = 24.dp, top = 16.dp)) })
+        }
+    }
+}
+
 @Composable
 fun PhotoInfoDialog(
     title: String,
     initialCategory: String,
     initialCaption: String,
+    initialDate: Long,
     showTakeAnother: Boolean,
+    showUseOwnDates: Boolean = false,
     onDismiss: () -> Unit,
-    onSave: (category: String, caption: String, takeAnother: Boolean) -> Unit,
+    onSave: (PhotoInfo) -> Unit,
 ) {
     var cat by remember { mutableStateOf(initialCategory) }
     var cap by remember { mutableStateOf(initialCaption) }
+    var date by remember { mutableStateOf(initialDate) }
+    var ownDates by remember { mutableStateOf(showUseOwnDates) }
     AlertDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(dismissOnClickOutside = false),
         title = { Text(title) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                DateRow("Consult date", date, enabled = !ownDates) { date = it }
+                if (showUseOwnDates) {
+                    Row(
+                        Modifier.fillMaxWidth().selectable(selected = ownDates, onClick = { ownDates = !ownDates }),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = ownDates, onCheckedChange = { ownDates = it })
+                        Text("Use each photo's own date", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 Categories.all.forEach { c ->
                     Row(
                         Modifier.fillMaxWidth().selectable(selected = cat == c, onClick = { cat = c }),
@@ -170,8 +285,10 @@ fun PhotoInfoDialog(
         },
         confirmButton = {
             Row {
-                if (showTakeAnother) TextButton(onClick = { onSave(cat, cap.trim(), true) }) { Text("Save + next") }
-                TextButton(onClick = { onSave(cat, cap.trim(), false) }) { Text("Save") }
+                if (showTakeAnother) {
+                    TextButton(onClick = { onSave(PhotoInfo(cat, cap.trim(), date, false, true)) }) { Text("Save + next") }
+                }
+                TextButton(onClick = { onSave(PhotoInfo(cat, cap.trim(), date, ownDates, false)) }) { Text("Save") }
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
@@ -352,6 +469,7 @@ fun PatientEditScreen(
     var address by rememberSaveable { mutableStateOf(existing?.address ?: "") }
     var diagnosis by rememberSaveable { mutableStateOf(existing?.diagnosis ?: "") }
     var notes by rememberSaveable { mutableStateOf(existing?.notes ?: "") }
+    var firstSeen by rememberSaveable { mutableStateOf(existing?.createdAt ?: System.currentTimeMillis()) }
     var nameError by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
@@ -366,7 +484,7 @@ fun PatientEditScreen(
                 id = patientId, name = name.trim(), hrn = hrn.trim(), age = age.trim(), sex = sex,
                 birthdate = birthdate.trim(), contact = contact.trim(), address = address.trim(),
                 diagnosis = diagnosis.trim(), notes = notes.trim(),
-                createdAt = existing?.createdAt ?: now, updatedAt = now,
+                createdAt = firstSeen, updatedAt = now,
             )
         )
         onSaved(id, existing == null)
@@ -398,21 +516,17 @@ fun PatientEditScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
             Field("Hospital record number (HRN)", hrn, capitalization = KeyboardCapitalization.Characters) { hrn = it }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = age, onValueChange = { age = it },
-                    label = { Text("Age") }, singleLine = true,
-                    modifier = Modifier.weight(1f),
-                )
-                OutlinedTextField(
-                    value = birthdate,
-                    onValueChange = { v -> birthdate = v; computeAge(v)?.let { a -> age = a } },
-                    label = { Text("Birthdate") },
-                    placeholder = { Text("YYYY-MM-DD") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1.5f),
-                )
+            BirthdateRow(birthdate) { v ->
+                birthdate = v
+                computeAge(v)?.let { a -> age = a }
             }
+            OutlinedTextField(
+                value = age, onValueChange = { age = it },
+                label = { Text("Age") },
+                supportingText = { Text("Fills in from the birthdate, or type it (e.g. 45 or 8 mo)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
             Text("Sex", style = MaterialTheme.typography.labelLarge)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Male", "Female").forEach { s ->
@@ -422,6 +536,7 @@ fun PatientEditScreen(
             Field("Contact number", contact, keyboardType = KeyboardType.Phone) { contact = it }
             Field("Address", address, capitalization = KeyboardCapitalization.Words) { address = it }
             Field("Diagnosis", diagnosis, singleLine = false) { diagnosis = it }
+            DateRow("First seen", firstSeen) { firstSeen = it }
             OutlinedTextField(
                 value = notes, onValueChange = { notes = it },
                 label = { Text("Notes / history") },
@@ -486,6 +601,9 @@ fun PatientDetailScreen(
     var filter by rememberSaveable { mutableStateOf("All") }
     var pending by rememberSaveable { mutableStateOf("") } // image uris waiting for a category, one per line
     var pendingFromCamera by rememberSaveable { mutableStateOf(false) }
+    var pendingDate by rememberSaveable { mutableStateOf(0L) }
+    var cameraDay by rememberSaveable { mutableStateOf(0L) } // day chosen for a "Save + next" series
+    var movingDay by remember { mutableStateOf<List<PatientPhoto>?>(null) }
     var lastCategory by rememberSaveable { mutableStateOf(Categories.all[0]) }
     var saving by remember { mutableStateOf(false) }
 
@@ -494,12 +612,15 @@ fun PatientDetailScreen(
 
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         if (ok) {
+            val now = System.currentTimeMillis()
+            pendingDate = if (cameraDay != 0L) withPickedDay(now, utcMidnightOf(cameraDay)) else now
             pendingFromCamera = true
             pending = captureUri.toString()
         }
     }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(30)) { uris ->
         if (uris.isNotEmpty()) {
+            pendingDate = ImageUtils.photoDate(ctx, uris.first()) ?: System.currentTimeMillis()
             pendingFromCamera = false
             pending = uris.joinToString("\n") { it.toString() }
         }
@@ -550,7 +671,7 @@ fun PatientDetailScreen(
                         InfoRow("Diagnosis", patient.diagnosis)
                         InfoRow("Notes", patient.notes)
                         Text(
-                            "Added ${formatDate(patient.createdAt)}",
+                            "First seen ${formatDate(patient.createdAt)}",
                             style = MaterialTheme.typography.labelSmall,
                             modifier = Modifier.padding(top = 6.dp),
                         )
@@ -587,7 +708,13 @@ fun PatientDetailScreen(
             }
             groups.forEach { (day, list) ->
                 item(span = { GridItemSpan(maxLineSpan) }, key = "day_$day") {
-                    Text(day, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(day, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        TextButton(onClick = {
+                            // all photos of this day, whatever the filter
+                            movingDay = photos.filter { dayFormat.format(Date(it.takenAt)) == day }
+                        }) { Text("Change date") }
+                    }
                 }
                 items(list, key = { it.id }) { ph ->
                     Box(
@@ -615,10 +742,16 @@ fun PatientDetailScreen(
             title = if (uris.size > 1) "Save ${uris.size} photos as" else "Save photo as",
             initialCategory = lastCategory,
             initialCaption = "",
+            initialDate = if (pendingDate != 0L) pendingDate else System.currentTimeMillis(),
             showTakeAnother = pendingFromCamera,
-            onDismiss = { pending = ""; captureFile.delete() },
-            onSave = { cat, cap, again ->
+            showUseOwnDates = !pendingFromCamera && uris.size > 1,
+            onDismiss = { pending = ""; cameraDay = 0L; captureFile.delete() },
+            onSave = { info ->
+                val cat = info.category
+                val cap = info.caption
+                val again = info.takeAnother
                 lastCategory = cat
+                cameraDay = if (again) info.takenAt else 0L
                 pending = ""
                 saving = true
                 scope.launch {
@@ -627,8 +760,12 @@ fun PatientDetailScreen(
                         for (u in uris) {
                             try {
                                 val dest = repo.newPhotoFile()
-                                ImageUtils.importImage(ctx, Uri.parse(u), dest)
-                                repo.addPhoto(PatientPhoto(patientId = patientId, fileName = dest.name, category = cat, caption = cap))
+                                val uri = Uri.parse(u)
+                                val takenAt = if (info.useOwnDates) ImageUtils.photoDate(ctx, uri) ?: info.takenAt else info.takenAt
+                                ImageUtils.importImage(ctx, uri, dest)
+                                repo.addPhoto(
+                                    PatientPhoto(patientId = patientId, fileName = dest.name, category = cat, caption = cap, takenAt = takenAt)
+                                )
                             } catch (e: Exception) {
                                 f++
                             }
@@ -645,6 +782,16 @@ fun PatientDetailScreen(
         )
     }
     if (saving) BusyDialog("Saving photo…")
+
+    movingDay?.let { list ->
+        if (list.isNotEmpty()) {
+            PickDateDialog(list.first().takenAt, onDismiss = { movingDay = null }) { picked ->
+                list.forEach { ph -> repo.updatePhoto(ph.copy(takenAt = withPickedDay(ph.takenAt, picked))) }
+                bump()
+                Toast.makeText(ctx, "Moved ${list.size} photo(s) to ${formatDate(withPickedDay(list.first().takenAt, picked))}", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 }
 
 // ---------------------------------------------------------------- full-screen photo
@@ -726,10 +873,11 @@ fun PhotoViewerScreen(repo: Repo, photoId: Long, version: Int, bump: () -> Unit,
             title = "Edit photo",
             initialCategory = photo.category,
             initialCaption = photo.caption,
+            initialDate = photo.takenAt,
             showTakeAnother = false,
             onDismiss = { editing = false },
-            onSave = { cat, cap, _ ->
-                repo.updatePhoto(photo.copy(category = cat, caption = cap))
+            onSave = { info ->
+                repo.updatePhoto(photo.copy(category = info.category, caption = info.caption, takenAt = info.takenAt))
                 editing = false
                 bump()
             },

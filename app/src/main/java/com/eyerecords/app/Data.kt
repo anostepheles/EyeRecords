@@ -8,7 +8,10 @@ import android.database.sqlite.SQLiteOpenHelper
 import java.io.File
 import java.text.SimpleDateFormat
 import java.time.LocalDate
+import java.time.Instant
 import java.time.Period
+import java.time.ZoneId
+import java.time.ZoneOffset
 import java.util.Date
 import java.util.Locale
 
@@ -63,6 +66,18 @@ fun computeAge(birth: String): String? = try {
     }
 } catch (e: Exception) {
     null
+}
+
+/** Date picker works in UTC midnight; these convert to/from the phone's local day. */
+fun utcMidnightOf(ms: Long): Long =
+    Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
+        .atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+
+/** Moves [original] to the picked day, keeping its time of day. */
+fun withPickedDay(original: Long, pickedUtcMidnight: Long): Long {
+    val day = Instant.ofEpochMilli(pickedUtcMidnight).atZone(ZoneOffset.UTC).toLocalDate()
+    val time = Instant.ofEpochMilli(original).atZone(ZoneId.systemDefault()).toLocalTime()
+    return day.atTime(time).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 }
 
 /** Unique ids (time-based) so records from a reinstall never clash with ones already in Drive. */
@@ -260,7 +275,7 @@ class Repo private constructor(private val context: Context) {
 
     fun updatePhoto(p: PatientPhoto) {
         val values = ContentValues().apply {
-            put("category", p.category); put("caption", p.caption); put("dirty", 1)
+            put("category", p.category); put("caption", p.caption); put("taken_at", p.takenAt); put("dirty", 1)
         }
         helper.writableDatabase.update("photos", values, "id=?", arrayOf(p.id.toString()))
         changed()
@@ -289,16 +304,18 @@ class Repo private constructor(private val context: Context) {
     fun photosToUpload() = photoQuery("SELECT * FROM photos WHERE remote_id IS NULL ORDER BY taken_at")
     fun photosToUpdate() = photoQuery("SELECT * FROM photos WHERE remote_id IS NOT NULL AND dirty=1")
 
-    fun markPhotoUploaded(id: Long, remoteId: String, sentCategory: String, sentCaption: String) {
+    fun markPhotoUploaded(id: Long, remoteId: String, sent: PatientPhoto) {
         val db = helper.writableDatabase
         db.update("photos", ContentValues().apply { put("remote_id", remoteId) }, "id=?", arrayOf(id.toString()))
-        markPhotoClean(id, sentCategory, sentCaption)
+        markPhotoClean(id, sent)
     }
 
-    fun markPhotoClean(id: Long, sentCategory: String, sentCaption: String) {
+    /** Only marks clean if the photo wasn't edited again while uploading. */
+    fun markPhotoClean(id: Long, sent: PatientPhoto) {
         helper.writableDatabase.update(
             "photos", ContentValues().apply { put("dirty", 0) },
-            "id=? AND category=? AND caption=?", arrayOf(id.toString(), sentCategory, sentCaption)
+            "id=? AND category=? AND caption=? AND taken_at=?",
+            arrayOf(id.toString(), sent.category, sent.caption, sent.takenAt.toString())
         )
     }
 

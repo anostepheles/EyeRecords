@@ -191,7 +191,7 @@ object Sync {
                 if (shouldStop()) return
                 val f = repo.photoFile(ph)
                 if (!f.exists()) {
-                    repo.markPhotoUploaded(ph.id, "missing", ph.category, ph.caption)
+                    repo.markPhotoUploaded(ph.id, "missing", ph)
                     continue
                 }
                 attempt {
@@ -200,14 +200,14 @@ object Sync {
                         put("photo", photoJson(ph))
                         put("data", data)
                     }
-                    repo.markPhotoUploaded(ph.id, r.getString("fileId"), ph.category, ph.caption)
+                    repo.markPhotoUploaded(ph.id, r.getString("fileId"), ph)
                 }
             }
             for (ph in repo.photosToUpdate()) {
                 if (shouldStop()) return
                 attempt {
                     call(c, "updatePhoto") { put("photo", photoJson(ph)) }
-                    repo.markPhotoClean(ph.id, ph.category, ph.caption)
+                    repo.markPhotoClean(ph.id, ph)
                 }
             }
             if (repo.pendingCount() == 0) break

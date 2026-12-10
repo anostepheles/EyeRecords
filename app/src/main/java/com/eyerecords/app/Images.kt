@@ -10,6 +10,8 @@ import android.util.LruCache
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Locale
 import kotlin.math.max
 
 object ImageUtils {
@@ -61,6 +63,17 @@ object ImageUtils {
         } finally {
             bmp.recycle()
         }
+    }
+
+    /** The date the photo was taken (from the camera's EXIF data), or null if unknown. */
+    fun photoDate(context: Context, uri: Uri): Long? = try {
+        context.contentResolver.openInputStream(uri)?.use { s ->
+            val exif = ExifInterface(s)
+            val v = exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL) ?: exif.getAttribute(ExifInterface.TAG_DATETIME)
+            v?.let { SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US).parse(it)?.time }
+        }?.takeIf { it in 946684800000L..(System.currentTimeMillis() + 86_400_000L) }
+    } catch (e: Exception) {
+        null
     }
 
     /** Loads a stored photo scaled down so its long side is about reqSize. */

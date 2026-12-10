@@ -10,10 +10,17 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -794,26 +801,102 @@ fun PatientDetailScreen(
     }
 }
 
-// ---------------------------------------------------------------- full-screen photo
+// ---------------------------------------------------------------- full-screen photo (swipe between photos)
 
+/** One photo that can be pinch-zoomed. One-finger swipes are left for the pager unless zoomed in. */
 @Composable
-fun PhotoViewerScreen(repo: Repo, photoId: Long, version: Int, bump: () -> Unit, onBack: () -> Unit) {
-    val photo = remember(version, photoId) { repo.photo(photoId) }
+private fun ZoomablePhoto(file: File, isCurrent: Boolean, onZoomChange: (Boolean) -> Unit) {
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
-    var editing by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
+    LaunchedEffect(isCurrent) {
+        if (!isCurrent) {
+            scale = 1f
+            offset = Offset.Zero
+        }
+    }
+    LaunchedEffect(scale > 1f, isCurrent) { if (isCurrent) onZoomChange(scale > 1f) }
 
-    if (photo == null) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .clipToBounds()
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    do {
+                        val event = awaitPointerEvent()
+                        val fingers = event.changes.count { it.pressed }
+                        if (fingers >= 2 || scale > 1f) {
+                            scale = (scale * event.calculateZoom()).coerceIn(1f, 8f)
+                            offset = if (scale == 1f) Offset.Zero else offset + event.calculatePan()
+                            event.changes.forEach { if (it.positionChanged()) it.consume() }
+                        }
+                    } while (event.changes.any { it.pressed })
+                }
+            }
+            .pointerInput(Unit) {
+                detectTapGestures(onDoubleTap = {
+                    scale = if (scale > 1f) 1f else 3f
+                    offset = Offset.Zero
+                })
+            },
+    ) {
+        FileImage(
+            file, 2400,
+            Modifier.fillMaxSize().graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                translationX = offset.x
+                translationY = offset.y
+            },
+            ContentScale.Fit,
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun PhotoViewerScreen(repo: Repo, photoId: Long, version: Int, bump: () -> Unit, onBack: () -> Unit) {
+    val start = remember(photoId) { repo.photo(photoId) }
+    if (start == null) {
         LaunchedEffect(Unit) { onBack() }
         return
+    }
+    val photos = remember(version, start.patientId) { repo.photos(start.patientId) }
+    if (photos.isEmpty()) {
+        LaunchedEffect(Unit) { onBack() }
+        return
+    }
+    val initialPage = remember { photos.indexOfFirst { it.id == photoId }.coerceAtLeast(0) }
+    val pager = rememberPagerState(initialPage = initialPage) { photos.size }
+    var zoomed by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var focusId by remember { mutableStateOf(photoId) }
+
+    val pageIndex = pager.currentPage.coerceIn(0, photos.size - 1)
+    val current = photos[pageIndex]
+
+    LaunchedEffect(pageIndex) {
+        zoomed = false
+        focusId = photos[pageIndex].id
+    }
+    // after a date change re-orders the photos, stay on the same photo
+    LaunchedEffect(photos) {
+        val i = photos.indexOfFirst { it.id == focusId }
+        if (i >= 0 && i != pager.currentPage) pager.scrollToPage(i)
     }
 
     Scaffold(
         containerColor = Color.Black,
         topBar = {
             TopAppBar(
-                title = { Text(photo.category) },
+                title = {
+                    Column {
+                        Text(current.category)
+                        Text("${pageIndex + 1} of ${photos.size}", style = MaterialTheme.typography.labelSmall)
+                    }
+                },
                 navigationIcon = { BackButton(onBack) },
                 actions = {
                     IconButton(onClick = { editing = true }) { Icon(Icons.Filled.Edit, contentDescription = "Edit") }
@@ -829,41 +912,29 @@ fun PhotoViewerScreen(repo: Repo, photoId: Long, version: Int, bump: () -> Unit,
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            Box(
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .clipToBounds()
-                    .pointerInput(Unit) {
-                        detectTransformGestures { _, pan, zoom, _ ->
-                            scale = (scale * zoom).coerceIn(1f, 8f)
-                            offset = if (scale == 1f) Offset.Zero else offset + pan
-                        }
-                    }
-                    .pointerInput(Unit) {
-                        detectTapGestures(onDoubleTap = {
-                            scale = if (scale > 1f) 1f else 3f
-                            offset = Offset.Zero
-                        })
-                    },
-            ) {
-                FileImage(
-                    repo.photoFile(photo), 2400,
-                    Modifier.fillMaxSize().graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
-                        translationX = offset.x
-                        translationY = offset.y
-                    },
-                    ContentScale.Fit,
+            HorizontalPager(
+                state = pager,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                userScrollEnabled = !zoomed,
+                beyondViewportPageCount = 1,
+                key = { photos[it].id },
+            ) { page ->
+                ZoomablePhoto(
+                    repo.photoFile(photos[page]),
+                    isCurrent = page == pager.currentPage,
+                    onZoomChange = { zoomed = it },
                 )
             }
             Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                Text(formatDateTime(photo.takenAt), color = Color.White, style = MaterialTheme.typography.bodyMedium)
-                if (photo.caption.isNotBlank()) {
-                    Text(photo.caption, color = Color.White, style = MaterialTheme.typography.bodyLarge)
+                Text(formatDateTime(current.takenAt), color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                if (current.caption.isNotBlank()) {
+                    Text(current.caption, color = Color.White, style = MaterialTheme.typography.bodyLarge)
                 }
-                Text("Pinch to zoom • double-tap to zoom in/out", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+                Text(
+                    "Swipe for next/previous • pinch or double-tap to zoom",
+                    color = Color.Gray,
+                    style = MaterialTheme.typography.labelSmall,
+                )
             }
         }
     }
@@ -871,13 +942,14 @@ fun PhotoViewerScreen(repo: Repo, photoId: Long, version: Int, bump: () -> Unit,
     if (editing) {
         PhotoInfoDialog(
             title = "Edit photo",
-            initialCategory = photo.category,
-            initialCaption = photo.caption,
-            initialDate = photo.takenAt,
+            initialCategory = current.category,
+            initialCaption = current.caption,
+            initialDate = current.takenAt,
             showTakeAnother = false,
             onDismiss = { editing = false },
             onSave = { info ->
-                repo.updatePhoto(photo.copy(category = info.category, caption = info.caption, takenAt = info.takenAt))
+                focusId = current.id
+                repo.updatePhoto(current.copy(category = info.category, caption = info.caption, takenAt = info.takenAt))
                 editing = false
                 bump()
             },
@@ -891,13 +963,14 @@ fun PhotoViewerScreen(repo: Repo, photoId: Long, version: Int, bump: () -> Unit,
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
-                    repo.deletePhoto(photo)
+                    val wasLast = photos.size <= 1
+                    focusId = photos.getOrNull(pageIndex + 1)?.id ?: photos.getOrNull(pageIndex - 1)?.id ?: 0L
+                    repo.deletePhoto(current)
                     bump()
-                    onBack()
+                    if (wasLast) onBack()
                 }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
         )
     }
 }
-

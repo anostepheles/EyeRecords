@@ -318,6 +318,15 @@ fun BackupScreen(repo: Repo, onBack: () -> Unit, onRestored: () -> Unit, onSecur
                     "Photos taken in this app are not saved to your gallery.",
                 style = MaterialTheme.typography.bodySmall,
             )
+
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+
+            SectionTitle("About")
+            val versionName = remember {
+                try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "" } catch (e: Exception) { "" }
+            }
+            Text("EyeRecords${if (versionName.isNotBlank()) " version $versionName" else ""}", style = MaterialTheme.typography.bodyLarge)
+            Text("Created by RMaganMD", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(24.dp))
         }
     }
